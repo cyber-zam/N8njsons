@@ -1,67 +1,193 @@
-Create a complete n8n workflow JSON for me.
-
-Goal:
-Automatically scrape RSS feeds from:
-http://mail.tidebridges.com:8091/{user}/rss
-
-Steps:
-
-1. First, test the RSS URL:
-   - Fetch one sample user RSS
-   - Show what the data looks like (fields like link, title, date)
-   - Then build the workflow based on the real structure
-
-2. Scheduling:
-   - Run every 15 minutes using Cron
-
-3. Multi-user support:
-   - Allow multiple users (configurable list)
-   - Each user should be processed separately
-   - Do NOT mix all tweets together
-
-4. RSS Processing:
-   - Read RSS feed for each user
-   - Extract tweet URL from each item
-
-5. Tweet ID extraction:
-   - Parse tweet ID from URLs like:
-     https://x.com/{username}/status/{tweet_id}
-   - Convert to:
-     https://x.com/i/web/status/{tweet_id}
-
-6. Filter:
-   - Keep only tweets and retweets
-   - Ignore replies if possible
-
-7. PostgreSQL storage:
-   - Use clean database structure
-   - Each user should have their own data (user column or separate table)
-
-   Table example:
-   - id
-   - user_id
-   - tweet_id (unique per user)
-   - tweet_url
-   - title
-   - published_at
-
-   Rules:
-   - Prevent duplicates (use upsert or unique constraint)
-   - Keep data clean and structured
-
-8. Automation + simplicity:
-   - Make workflow easy to configure without editing code
-   - Use Set nodes or variables for:
-     - users
-     - schedule (interval)
-   - Keep everything modular and beginner-friendly
-
-9. Output:
-   - Full n8n workflow JSON
-   - Include Function node code (for extracting tweet ID)
-   - Include PostgreSQL node setup
-   - Add comments explaining each step
-
-Make the workflow production-ready, clean, and easy to maintain.
-
-Add a simple way to enable/disable users without editing the workflow deeply.
+{
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "value": 15
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "values": [
+          {
+            "name": "users",
+            "value": "[
+  {
+    \"username\": \"elonmusk\",
+    \"enabled\": true
+  },
+  {
+    \"username\": \"SpaceX\",
+    \"enabled\": true
+  }
+]"
+          }
+        ]
+      },
+      "name": "Define Users",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "mode": "json",
+        "jsonProperty": "users",
+        "batchSize": 1
+      },
+      "name": "Split Users",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 1,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://mail.tidebridges.com:8082/{{$json.username}}/rss",
+        "options": {}
+      },
+      "name": "Fetch RSS Feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [840, 300]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "Read RSS Feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [1040, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const items = [];\n\nfor (const item of $json.item) {\n  const link = item.link;\n  const title = item.title;\n  const pubDate = item.pubDate;\n  const creator = item['dc:creator'];\n\n  // Extract tweet ID from URL\n  const tweetIdMatch = link.match(/status\/(\\d+)/);\n  let tweet_id = null;\n  if (tweetIdMatch && tweetIdMatch[1]) {\n    tweet_id = tweetIdMatch[1];\n  }\n\n  // Convert URL format\n  let tweet_url = null;\n  if (tweet_id) {\n    tweet_url = `https://x.com/i/web/status/${tweet_id}`;\n  }\n\n  // Filter out replies (if title does not start with RT by or does not contain a link to a status)\n  // This is a basic heuristic, more robust filtering might require fetching the tweet itself\n  const isReply = !title.startsWith('RT by @') && !link.includes('/status/');\n\n  if (tweet_id && tweet_url && !isReply) { // Only process if tweet_id and tweet_url are found and it's not a reply\n    items.push({\n      json: {\n        user_id: $json.username,\n        tweet_id: tweet_id,\n        tweet_url: tweet_url,\n        title: title,\n        published_at: pubDate,\n        creator: creator\n      }\n    });\n  }\n}\n\nreturn items;"
+      },
+      "name": "Extract & Transform Tweet Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1240, 300]
+    },
+    {
+      "parameters": {
+        "table": "tweets",
+        "options": {
+          "columns": [
+            {
+              "column": "user_id",
+              "value": "={{$json.user_id}}"
+            },
+            {
+              "column": "tweet_id",
+              "value": "={{$json.tweet_id}}"
+            },
+            {
+              "column": "tweet_url",
+              "value": "={{$json.tweet_url}}"
+            },
+            {
+              "column": "title",
+              "value": "={{$json.title}}"
+            },
+            {
+              "column": "published_at",
+              "value": "={{$json.published_at}}"
+            }
+          ],
+          "conflictMethod": "update",
+          "conflictTarget": [
+            "tweet_id",
+            "user_id"
+          ],
+          "updateColumns": [
+            "tweet_url",
+            "title",
+            "published_at"
+          ]
+        },
+        "operation": "upsert"
+      },
+      "name": "PostgreSQL",
+      "type": "n8n-nodes-base.postgreSql",
+      "typeVersion": 1,
+      "position": [1440, 300]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Define Users",
+            "input": 0
+          }
+        ]
+      ]
+    },
+    "Define Users": {
+      "main": [
+        [
+          {
+            "node": "Split Users",
+            "input": 0
+          }
+        ]
+      ]
+    },
+    "Split Users": {
+      "main": [
+        [
+          {
+            "node": "Fetch RSS Feed",
+            "input": 0
+          }
+        ]
+      ]
+    },
+    "Fetch RSS Feed": {
+      "main": [
+        [
+          {
+            "node": "Read RSS Feed",
+            "input": 0
+          }
+        ]
+      ]
+    },
+    "Read RSS Feed": {
+      "main": [
+        [
+          {
+            "node": "Extract & Transform Tweet Data",
+            "input": 0
+          }
+        ]
+      ]
+    },
+    "Extract & Transform Tweet Data": {
+      "main": [
+        [
+          {
+            "node": "PostgreSQL",
+            "input": 0
+          }
+        ]
+      ]
+    }
+  },
+  "name": "RSS to PostgreSQL Tweet Scraper",
+  "active": false,
+  "settings": {},
+  "id": "rss-to-postgresql-tweet-scraper",
+  "versionId": "d6e7f8g9h0i1j2k3l4m5n6o7p8q9r0s1"
+}
