@@ -1,0 +1,67 @@
+Create a complete n8n workflow JSON for me.
+
+Goal:
+Automatically scrape RSS feeds from:
+http://mail.tidebridges.com:8091/{user}/rss
+
+Steps:
+
+1. First, test the RSS URL:
+   - Fetch one sample user RSS
+   - Show what the data looks like (fields like link, title, date)
+   - Then build the workflow based on the real structure
+
+2. Scheduling:
+   - Run every 15 minutes using Cron
+
+3. Multi-user support:
+   - Allow multiple users (configurable list)
+   - Each user should be processed separately
+   - Do NOT mix all tweets together
+
+4. RSS Processing:
+   - Read RSS feed for each user
+   - Extract tweet URL from each item
+
+5. Tweet ID extraction:
+   - Parse tweet ID from URLs like:
+     https://x.com/{username}/status/{tweet_id}
+   - Convert to:
+     https://x.com/i/web/status/{tweet_id}
+
+6. Filter:
+   - Keep only tweets and retweets
+   - Ignore replies if possible
+
+7. PostgreSQL storage:
+   - Use clean database structure
+   - Each user should have their own data (user column or separate table)
+
+   Table example:
+   - id
+   - user_id
+   - tweet_id (unique per user)
+   - tweet_url
+   - title
+   - published_at
+
+   Rules:
+   - Prevent duplicates (use upsert or unique constraint)
+   - Keep data clean and structured
+
+8. Automation + simplicity:
+   - Make workflow easy to configure without editing code
+   - Use Set nodes or variables for:
+     - users
+     - schedule (interval)
+   - Keep everything modular and beginner-friendly
+
+9. Output:
+   - Full n8n workflow JSON
+   - Include Function node code (for extracting tweet ID)
+   - Include PostgreSQL node setup
+   - Add comments explaining each step
+
+Make the workflow production-ready, clean, and easy to maintain.
+
+Add a simple way to enable/disable users without editing the workflow deeply.
