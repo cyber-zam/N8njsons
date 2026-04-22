@@ -1,4 +1,10 @@
 {
+  "name": "RSS to PostgreSQL Tweet Scraper",
+  "active": false,
+  "settings": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
   "nodes": [
     {
       "parameters": {
@@ -18,12 +24,14 @@
     },
     {
       "parameters": {
-        "values": [
-          {
-            "name": "users",
-            "value": "[\n  {\n    \"username\": \"elonmusk\",\n    \"enabled\": true\n  },\n  {\n    \"username\": \"SpaceX\",\n    \"enabled\": true\n  }\n]"
-          }
-        ]
+        "values": {
+          "string": [
+            {
+              "name": "users",
+              "value": "[\n  {\n    \"username\": \"elonmusk\",\n    \"enabled\": true\n  },\n  {\n    \"username\": \"SpaceX\",\n    \"enabled\": true\n  }\n]"
+            }
+          ]
+        }
       },
       "name": "Define Users",
       "type": "n8n-nodes-base.set",
@@ -62,7 +70,7 @@
     },
     {
       "parameters": {
-        "functionCode": "const items = [];\n\nfor (const item of $json.item) {\n  const link = item.link;\n  const title = item.title;\n  const pubDate = item.pubDate;\n  const creator = item["dc:creator"];\n\n  // Extract tweet ID from URL\n  const tweetIdMatch = link.match(/status\/(\\d+)/);\n  let tweet_id = null;\n  if (tweetIdMatch && tweetIdMatch[1]) {\n    tweet_id = tweetIdMatch[1];\n  }\n\n  // Convert URL format\n  let tweet_url = null;\n  if (tweet_id) {\n    tweet_url = `https://x.com/i/web/status/${tweet_id}`;\n  }\n\n  // Filter out replies (if title does not start with RT by or does not contain a link to a status)\n  // This is a basic heuristic, more robust filtering might require fetching the tweet itself\n  const isReply = !title.startsWith("RT by @") && !link.includes("/status/");\n\n  if (tweet_id && tweet_url && !isReply) { // Only process if tweet_id and tweet_url are found and it's not a reply\n    items.push({\n      json: {\n        user_id: $json.username,\n        tweet_id: tweet_id,\n        tweet_url: tweet_url,\n        title: title,\n        published_at: pubDate,\n        creator: creator\n      }\n    });\n  }\n}\n\nreturn items;"
+        "functionCode": "const items = [];\n\nfor (const item of $json.item) {\n  const link = item.link;\n  const title = item.title;\n  const pubDate = item.pubDate;\n  const creator = item[\"dc:creator\"];\n\n  const tweetIdMatch = link.match(/status\\/(\\d+)/);\n  let tweet_id = null;\n  if (tweetIdMatch && tweetIdMatch[1]) {\n    tweet_id = tweetIdMatch[1];\n  }\n\n  let tweet_url = null;\n  if (tweet_id) {\n    tweet_url = `https://x.com/i/web/status/${tweet_id}`;\n  }\n\n  const isReply = !title.startsWith(\"RT by @\") && !link.includes(\"/status/\");\n\n  if (tweet_id && tweet_url && !isReply) {\n    items.push({\n      json: {\n        user_id: $json.username,\n        tweet_id: tweet_id,\n        tweet_url: tweet_url,\n        title: title,\n        published_at: pubDate,\n        creator: creator\n      }\n    });\n  }\n}\n\nreturn items;"
       },
       "name": "Extract & Transform Tweet Data",
       "type": "n8n-nodes-base.function",
@@ -120,7 +128,8 @@
         [
           {
             "node": "Define Users",
-            "input": 0
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -130,7 +139,8 @@
         [
           {
             "node": "Split Users",
-            "input": 0
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -140,7 +150,8 @@
         [
           {
             "node": "Fetch RSS Feed",
-            "input": 0
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -150,7 +161,8 @@
         [
           {
             "node": "Read RSS Feed",
-            "input": 0
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -160,7 +172,8 @@
         [
           {
             "node": "Extract & Transform Tweet Data",
-            "input": 0
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -170,15 +183,11 @@
         [
           {
             "node": "PostgreSQL",
-            "input": 0
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     }
-  },
-  "name": "RSS to PostgreSQL Tweet Scraper",
-  "active": false,
-  "settings": {},
-  "id": "rss-to-postgresql-tweet-scraper",
-  "versionId": "d6e7f8g9h0i1j2k3l4m5n6o7p8q9r0s1"
+  }
 }
